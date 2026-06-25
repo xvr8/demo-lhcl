@@ -1,0 +1,76 @@
+# =============================================================================
+# REPO: demo-lhcl
+# ARCHIVO: .github/workflows/observability.yml
+#
+# PROPOSITO:
+#   Punto de entrada del pipeline. Se gatilla con cada push a main.
+#   NO contiene lógica — solo llama a los workflows reutilizables del
+#   repo capture-logs-workflows, pasando los parámetros de este proyecto.
+#
+# REGLA CLAVE:
+#   Este archivo es lo ÚNICO del pipeline que vive en demo-lhcl.
+#   Toda la lógica está en los otros dos repos. Si el banco necesita
+#   aplicar el mismo pipeline a otro proyecto, solo copia este archivo
+#   y cambia los inputs (app_name, environment).
+# =============================================================================
+
+name: Observability Pipeline
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Ambiente (desa/qa/prod)"
+        required: true
+        default: "desa"
+        type: choice
+        options: [desa, qa, prod]
+
+# Los secrets se heredan automáticamente del repo demo-lhcl
+# y se pasan a los workflows reutilizables con "secrets: inherit"
+
+jobs:
+
+  # ---------------------------------------------------------------------------
+  # JOB 1: qa-prepare
+  # DONDE VIVE LA LOGICA: capture-logs-workflows/reusable-qa-prepare.yml
+  # QUE RECIBE: los parámetros propios de demo-lhcl (app_name, environment)
+  # ---------------------------------------------------------------------------
+  qa-prepare:
+    uses: xvr8/workflows/.github/workflows/reusable-qa-prepare.yml@main
+    with:
+      app_name: "demo-lhcl"
+      environment: ${{ github.event.inputs.environment || 'desa' }}
+      run_id: ${{ github.run_id }}
+    secrets: inherit   # pasa ADLS_STORAGE_ACCOUNT, AZURE_CLIENT_ID, etc.
+
+  # ---------------------------------------------------------------------------
+  # JOB 2: qa-xray
+  # DONDE VIVE LA LOGICA: capture-logs-workflows/reusable-qa-xray.yml
+  # ---------------------------------------------------------------------------
+  qa-xray:
+    uses: xvr8/workflows/.github/workflows/reusable-qa-xray.yml@main
+    with:
+      app_name: "demo-lhcl"
+      environment: ${{ github.event.inputs.environment || 'desa' }}
+      run_id: ${{ github.run_id }}
+    secrets: inherit
+
+  # ---------------------------------------------------------------------------
+  # JOB 3: capture-logs
+  # DONDE VIVE LA LOGICA: capture-logs-workflows/reusable-capture-logs.yml
+  # DEPENDE DE: que qa-prepare y qa-xray terminen (se pasa como input)
+  # ---------------------------------------------------------------------------
+  capture-logs:
+    needs: [qa-prepare, qa-xray]
+    if: always()
+    uses: xvr8/workflows/.github/workflows/reusable-capture-logs.yml@main
+    with:
+      app_name: "demo-lhcl"
+      environment: ${{ github.event.inputs.environment || 'desa' }}
+      run_id: ${{ github.run_id }}
+    secrets: inherit
