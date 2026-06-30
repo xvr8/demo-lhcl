@@ -74,3 +74,19 @@ jobs:
       environment: ${{ github.event.inputs.environment || 'desa' }}
       run_id: ${{ github.run_id }}
     secrets: inherit
+
+  # ---------------------------------------------------------------------------
+  # JOB 4: ai-report
+  # DONDE VIVE LA LOGICA: capture-logs-workflows/reusable-ai-report.yml
+  # QUE HACE: extrae categories_view + vulnerabilidades del final_logs.json
+  #           y genera ai_report.json limpio para consumo por IA/LLM.
+  # ---------------------------------------------------------------------------
+  ai-report:
+    needs: [capture-logs]
+    if: always()
+    uses: xvr8/workflows/.github/workflows/reusable-ai-report.yml@main
+    with:
+      app_name: "demo-lhcl"
+      environment: ${{ github.event.inputs.environment || 'desa' }}
+      run_id: ${{ github.run_id }}
+    secrets: inherit
